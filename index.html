@@ -558,6 +558,87 @@
     }, 85);
   }
 
+  /* ---------------- alarm ring + vibration ---------------- */
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var actx = null, master = null, ringNodes = [], ringOn = false, gateTimer = null;
+
+  var vib = (navigator.vibrate && typeof navigator.vibrate === 'function')
+    ? function (p) { try { navigator.vibrate(p); } catch (e) {} }
+    : function () {};
+
+  function unlockAudio() {
+    if (!AC) return;
+    if (!actx) {
+      try { actx = new AC(); } catch (e) { actx = null; return; }
+      try {
+        master = actx.createGain();
+        master.gain.value = 0.0001;
+        var lp = actx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 3200;
+        master.connect(lp);
+        lp.connect(actx.destination);
+      } catch (e) { actx = null; master = null; return; }
+    }
+    if (actx.state === 'suspended' && actx.resume) { try { actx.resume(); } catch (e) {} }
+  }
+
+  function ringGate() {
+    if (!ringOn || !actx || !master) return;
+    var t = actx.currentTime + 0.02;
+    try {
+      var g = master.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(0.0001, t);
+      [0, 0.9].forEach(function (off) {
+        g.exponentialRampToValueAtTime(0.1, t + off + 0.05);
+        g.setValueAtTime(0.1, t + off + 0.5);
+        g.exponentialRampToValueAtTime(0.0001, t + off + 0.62);
+      });
+    } catch (e) {}
+    vib([540, 340, 540]);
+  }
+
+  function startRing() {
+    if (!actx || !master || ringOn) return;
+    if (actx.state === 'suspended' && actx.resume) { try { actx.resume(); } catch (e) {} }
+    ringOn = true;
+    try {
+      var t0 = actx.currentTime;
+      var o1 = actx.createOscillator(), o2 = actx.createOscillator();
+      o1.type = 'sawtooth'; o1.frequency.value = 740;
+      o2.type = 'square'; o2.frequency.value = 1110;
+      var bp = actx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.9;
+      var trem = actx.createGain(); trem.gain.value = 0.5;
+      var lfo = actx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 12;
+      var lfoGain = actx.createGain(); lfoGain.gain.value = 0.45;
+      lfo.connect(lfoGain);
+      lfoGain.connect(trem.gain);
+      o1.connect(bp); o2.connect(bp); bp.connect(trem); trem.connect(master);
+      o1.start(t0); o2.start(t0); lfo.start(t0);
+      ringNodes = [o1, o2, lfo];
+    } catch (e) {}
+    ringGate();
+    gateTimer = setInterval(ringGate, 2600);
+  }
+
+  function stopRing() {
+    if (!ringOn) return;
+    ringOn = false;
+    if (gateTimer) { clearInterval(gateTimer); gateTimer = null; }
+    vib(0);
+    ringNodes.forEach(function (n) { try { n.stop(); } catch (e) {} });
+    ringNodes = [];
+    if (master && actx) {
+      try {
+        master.gain.cancelScheduledValues(actx.currentTime);
+        master.gain.setValueAtTime(0.0001, actx.currentTime);
+      } catch (e) {}
+    }
+    if (actx && actx.state === 'running' && actx.suspend) { try { actx.suspend(); } catch (e) {} }
+  }
+
   /* ---------------- state machine ---------------- */
   var sessionId = 'sess-' + Math.random().toString(16).slice(2, 10);
   var timers = [], state = 'start';
@@ -572,6 +653,7 @@
   }
 
   function resetAll() {
+    stopRing();
     cards.forEach(function (c) { c.classList.remove('hit', 'dead'); });
     cards.forEach(function (c) { var pr = c.querySelector('.pr'); delete pr.dataset.g; });
     priceTimers.forEach(clearInterval); priceTimers = [];
@@ -588,10 +670,11 @@
   }
 
   function goStart() { clearTimers(); resetAll(); state = 'start'; show('start'); }
-  function goStore() { clearTimers(); resetAll(); state = 'store'; show('store'); setMode('SHOP'); later(beginHack, 1500); }
+  function goStore() { unlockAudio(); clearTimers(); resetAll(); state = 'store'; show('store'); setMode('SHOP'); later(beginHack, 1500); }
 
   function beginHack() {
     clearTimers();
+    startRing();
     state = 'hack';
     show('hack');
     setMode('ATTACK');
@@ -648,6 +731,12 @@
   });
 
   $('#openBtn').addEventListener('click', function (e) { e.stopPropagation(); goStore(); });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopRing();
+    else if (state === 'hack') startRing();
+  });
+  window.addEventListener('pagehide', function () { stopRing(); });
 
   document.addEventListener('click', function () {
     if (seek) return;
