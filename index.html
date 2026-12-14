@@ -194,6 +194,24 @@
   .glitching{animation:glitch .22s steps(2,end) 1}
   @keyframes glitch{0%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}
     50%{transform:translate(2px,-1px)}75%{transform:translate(-1px,-1px)}100%{transform:translate(0,0)}}
+  /* ---------------- fake power-off ending ---------------- */
+  #poweroff{position:fixed;inset:0;z-index:12;background:#000;pointer-events:none;
+    opacity:0;visibility:hidden;--ir:0px;
+    -webkit-mask-image:radial-gradient(circle at 50% 50%, transparent 0, transparent calc(var(--ir) - 10px), #000 calc(var(--ir) + 3px));
+    mask-image:radial-gradient(circle at 50% 50%, transparent 0, transparent calc(var(--ir) - 10px), #000 calc(var(--ir) + 3px))}
+  #poweroff.on{opacity:1;visibility:visible}
+  #poweroff .scan{position:absolute;left:0;right:0;top:0;height:2px;opacity:0;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.9),transparent)}
+  #poweroff.scanning .scan{animation:scanline 320ms linear forwards}
+  @keyframes scanline{0%{opacity:0;transform:translateY(0)}15%{opacity:.85}
+    100%{opacity:0;transform:translateY(100vh)}}
+  #poweroff.booting{animation:bootflick 340ms ease-out forwards;
+    -webkit-mask-image:none;mask-image:none}
+  @keyframes bootflick{0%{opacity:1}16%{opacity:.5}28%{opacity:1}44%{opacity:.22}
+    60%{opacity:.8}100%{opacity:0}}
+  body.powering #start,body.powering #store,body.powering #pwn{
+    transform:scale(1.05);filter:brightness(.42);
+    transition:transform 430ms cubic-bezier(.45,0,.75,1),filter 430ms ease}
   @media (prefers-reduced-motion: reduce){.card.hit,.grid.wobble,#pwn .stamp{animation:none}}
 </style>
 </head>
@@ -253,7 +271,7 @@
 
 </div>
 
-
+<div id="poweroff" aria-hidden="true"><i class="scan"></i></div>
 
 <script>
 (function () {
@@ -711,7 +729,51 @@
     state = 'pwn'; show('pwn'); setMode('GRANTED');
     $('#pwn').classList.add('glitching');
     setTimeout(function () { $('#pwn').classList.remove('glitching'); }, 250);
-    later(goStart, 5200);
+    later(powerOff, 2000);
+  }
+
+  /* ---------------- fake power-off ending ---------------- */
+  var IRIS_MS = 420, BLACK_MS = 7000, BOOT_MS = 360;
+  var pwEl = null;
+  function pwNode() { if (!pwEl) pwEl = $('#poweroff'); return pwEl; }
+  function pwMark(m) { document.body.setAttribute('data-power', m); }
+
+  function powerOff() {
+    var el = pwNode();
+    state = 'off';
+    var w = window.innerWidth, h = window.innerHeight;
+    var R = Math.sqrt(w * w + h * h) / 2 + 20;   /* clears the corners on the first frame */
+    el.classList.remove('booting', 'scanning');
+    el.style.setProperty('--ir', R.toFixed(1) + 'px');
+    el.classList.add('on');
+    document.body.classList.add('powering');
+    pwMark('iris');
+    var t0 = performance.now();
+    var step = function (now) {
+      var t = Math.min(1, (now - t0) / IRIS_MS);
+      var k = t * t * (3 - 2 * t);         /* smoothstep: disc closes evenly */
+      el.style.setProperty('--ir', (R * (1 - k)).toFixed(1) + 'px');
+      if (t < 1) { requestAnimationFrame(step); }
+      else {
+        el.style.setProperty('--ir', '0px');
+        pwMark('black');
+        later(powerOn, BLACK_MS);
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
+  function powerOn() {
+    var el = pwNode();
+    pwMark('boot');
+    goStart();
+    document.body.classList.remove('powering');
+    el.classList.add('booting', 'scanning');
+    setTimeout(function () {
+      el.classList.remove('on', 'booting', 'scanning');
+      el.style.setProperty('--ir', '0px');
+      pwMark('idle');
+    }, BOOT_MS);
   }
 
   /* ---------------- clock ---------------- */
@@ -740,8 +802,8 @@
 
   document.addEventListener('click', function () {
     if (seek) return;
+    if (state === 'off' || state === 'pwn') return;
     if (state === 'store' || state === 'hack') goPwn();
-    else if (state === 'pwn') goStart();
   });
 
   /* ---------------- stills: ?seek=start|store|break|files|map|pwn ---------------- */
