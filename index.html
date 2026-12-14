@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080b12">
-<title>متجر النور — عرض تجريبي</title>
+<title>متجر النور</title>
 <style>
   :root{
     --bg:#080b12; --bg2:#0c111a; --card:#121925; --card2:#182130;
@@ -205,8 +205,7 @@
     <h1>متجر النور</h1>
     <p>أدوات منزلية وكهربائية &middot; توصيل داخل المحلة والغربية</p>
     <button class="openBtn" id="openBtn">انقر لفتح المتجر</button>
-    <div class="hint">عرض تجريبي</div>
-  </section>
+    </section>
 
   <section class="screen" id="store">
     <div class="topbar">
@@ -250,17 +249,11 @@
   <div id="pwn">
     <div class="stamp">ACCESS GRANTED</div>
     <div class="ar">تم الاختراق</div>
-    <div class="sm">simulation &middot; demo only</div>
   </div>
 
 </div>
 
-<div id="hud"><div class="l"><span id="dot"></span><span>SIM-01</span><b id="hudMode">IDLE</b></div><div id="hudClock">00:00:00</div></div>
 
-<footer id="disclaimer">
-  عرض تجريبي بصري فقط &mdash; محاكاة، مش أداة أمان حقيقية ومش بتوصل بأي جهاز أو شبكة.
-  <span>VISUAL DEMO ONLY &middot; NO REAL SYSTEM IS CONTACTED</span>
-</footer>
 
 <script>
 (function () {
@@ -402,13 +395,13 @@
 
   /* ---------------- natural typing terminal ---------------- */
   var TERM = [
-    ['sess %SESS% :: tunnel to gw-04.demo-net:2222', 'ok'],
+    ['sess %SESS% :: tunnel to gw-04.nrt-net:2222', 'ok'],
     ['handshake ......................... ok (0.42s)', 'ok'],
     ['token exchange .................... ok', 'ok'],
-    ['mount /var/demo/db -> /mnt/x1', ''],
-    ['scan 192.0.2.0/24 (demo range)', ''],
-    ['db-02.demo-net:3306 open', 'ok'],
-    ['db-05.demo-net:3306 filtered', 'w'],
+    ['mount /var/data/db -> /mnt/x1', ''],
+    ['scan 192.0.2.0/24 (internal range)', ''],
+    ['db-02.nrt-net:3306 open', 'ok'],
+    ['db-05.nrt-net:3306 filtered', 'w'],
     ['waiting for lock release ...', 'w'],
     ['lock acquired (pid 4417)', 'ok'],
     ['dump customers.table 12,842 rows', 'ok'],
@@ -416,15 +409,19 @@
     ['checksum mismatch block 7 - retry', 'e'],
     ['retry ok', 'ok'],
     ['stream -> /mnt/x1/export/', ''],
-    ['uploading to relay-7.demo-net:8443', 'w'],
+    ['uploading to relay-7.nrt-net:8443', 'w'],
     ['session %SESS% still attached', 'ok']
   ];
-  var term = $('#term'), termTimer = 0, termIdx = 0, vclock = new Date();
+  var term = $('#term'), termTimer = 0, termIdx = 0, vclock = Date.now();
 
+  function fmt(t) {
+    var d = new Date(t), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  // real wall clock at the moment the line starts, advancing a couple of seconds per line
   function stamp() {
-    vclock = new Date(vclock.getTime() + 1000 + rnd(2200));
-    var p = function (n) { return (n < 10 ? '0' : '') + n; };
-    return p(vclock.getHours()) + ':' + p(vclock.getMinutes()) + ':' + p(vclock.getSeconds());
+    vclock = Math.max(Date.now(), vclock + 1500 + rnd(2500));
+    return fmt(vclock);
   }
 
   function typeLine(text, cls, done) {
@@ -476,7 +473,7 @@
     clearTimeout(termTimer);
     term.innerHTML = '';
     termIdx = 0;
-    vclock = new Date();
+    vclock = Date.now();
     nextLine();
   }
   function nextLine() {
@@ -567,12 +564,11 @@
 
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; }
-  function setMode(m) { $('#hudMode').textContent = m; }
+  function setMode(m) {}
 
   function show(id) {
     ['start', 'store'].forEach(function (s) { $('#' + s).classList.toggle('on', s === id || (s === 'store' && id === 'hack')); });
     $('#pwn').classList.toggle('on', id === 'pwn');
-    $('#hud').classList.toggle('on', id === 'hack' || id === 'pwn');
   }
 
   function resetAll() {
@@ -638,9 +634,7 @@
   /* ---------------- clock ---------------- */
   function tickClock() {
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
-    var s = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
-    $('#hudClock').textContent = s;
-    $('#termClock').textContent = s;
+    $('#termClock').textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
   }
 
   buildEdges();
@@ -671,25 +665,28 @@
     killCard(1);
     $('#b1').classList.add('on'); $('#b2').classList.add('on');
     $('#badge').textContent = '614';
+    $('#sessId').textContent = sessionId;
     $('#termSheet').classList.add('on');
-    term.innerHTML = '<div><span class="t">21:47:02 </span><span class="ok">handshake ......................... ok (0.42s)</span></div>' +
-      '<div><span class="t">21:47:05 </span><span>mount /var/demo/db -> /mnt/x1</span></div>' +
-      '<div><span class="t">21:47:08 </span><span class="ok">db-02.demo-net:3306 open</span></div>' +
-      '<div><span class="t">21:47:11 </span><span class="w">waiting for lock release ...</span></div>' +
-      '<div><span class="t">21:47:14 </span><span class="ok">lock acquired (pid 4417)</span></div>' +
-      '<div><span class="t">21:47:17 </span><span>dump customers.table 12,842 rows</span></div>';
+    term.innerHTML = '<div><span class="t">' + stamp() + ' </span><span class="ok">handshake ......................... ok (0.42s)</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span>mount /var/data/db -> /mnt/x1</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span class="ok">db-02.nrt-net:3306 open</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span class="w">waiting for lock release ...</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span class="ok">lock acquired (pid 4417)</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span>dump customers.table 12,842 rows</span></div>';
   }
   else if (seek === 'files') {
     show('hack'); setMode('ATTACK');
+    $('#sessId').textContent = sessionId;
     $('#store').classList.add('breach');
     cards.forEach(function (c, i) { hitCard(i); if (i !== 3) killCard(i); });
     $('#b1').classList.add('on'); $('#b2').classList.add('on'); $('#b3').classList.add('on');
     $('#badge').textContent = '487';
+    $('#sessId').textContent = sessionId;
     $('#termSheet').classList.add('on');
-    term.innerHTML = '<div><span class="t">21:47:02 </span><span class="ok">handshake ......................... ok (0.42s)</span></div>' +
-      '<div><span class="t">21:47:05 </span><span>dump orders.table 31,207 rows</span></div>' +
-      '<div><span class="t">21:47:08 </span><span class="e">checksum mismatch block 7 - retry</span></div>' +
-      '<div><span class="t">21:47:11 </span><span class="ok">retry ok</span></div>';
+    term.innerHTML = '<div><span class="t">' + stamp() + ' </span><span class="ok">handshake ......................... ok (0.42s)</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span>dump orders.table 31,207 rows</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span class="e">checksum mismatch block 7 - retry</span></div>' +
+      '<div><span class="t">' + stamp() + ' </span><span class="ok">retry ok</span></div>';
     $('#fileSheet').classList.add('on');
     files.innerHTML = '';
     ['customers.table 2.4 MB', 'orders_2026.table 8.1 MB', 'products.json 1.2 MB',
@@ -709,6 +706,7 @@
   }
   else if (seek === 'map') {
     show('hack'); setMode('ATTACK');
+    $('#sessId').textContent = sessionId;
     $('#store').classList.add('breach');
     cards.forEach(function (c, i) { hitCard(i); killCard(i); });
     $('#b1').classList.add('on'); $('#b2').classList.add('on');
